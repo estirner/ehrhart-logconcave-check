@@ -1,8 +1,6 @@
 """Tiny exact multivariate polynomials over Q (stdlib). Variables are indexed 0..nv-1."""
 from fractions import Fraction as Fr
-from math import comb
-def P(nv, d=None):
-    return {} if d is None else {k: Fr(v) for k, v in d.items() if v}
+from math import factorial
 def const(nv, c): return {(0,) * nv: Fr(c)} if c else {}
 def var(nv, i):
     e = [0] * nv; e[i] = 1; return {tuple(e): Fr(1)}
@@ -23,22 +21,16 @@ def binom_poly(nv, x, d):
     """C(x, d) as a polynomial, x a polynomial."""
     r = const(nv, 1)
     for k in range(d): r = mul(r, add(x, const(nv, k), -1))
-    return scal(r, Fr(1, comb(d, d) * __import__('math').factorial(d)))
-def gap_coeffs(d):
-    """Variables: h_1..h_d (indices 0..d-1) and t (index d). Returns {k: coefficient of t^k} of
-    g(1+t) = E(1+t)^2 - E(t)E(2+t), E(x) = sum_i h_i C(x+d-i, d), h_0 = 1."""
-    nv = d + 1
-    t = var(nv, d)
-    hs = [const(nv, 1)] + [var(nv, i) for i in range(d)]
+    return scal(r, Fr(1, factorial(d)))
+def gap_poly(hs, nv, ti, m0):
+    """g(m0 + t) = E(m0+t)^2 - E(m0-1+t) E(m0+1+t), with E(x) = sum_i h_i C(x + d - i, d), d = len(hs) - 1.
+    hs: polynomials (the h*-entries, hs[0] = 1); t is variable number ti among nv variables."""
+    d = len(hs) - 1
+    t = var(nv, ti)
     def E(shift):
         x = add(t, const(nv, shift))
         tot = {}
         for i, h in enumerate(hs):
             tot = add(tot, mul(h, binom_poly(nv, add(x, const(nv, d - i)), d)))
         return tot
-    g = add(mul(E(1), E(1)), mul(E(0), E(2)), -1)
-    out = {}
-    for k, v in g.items():
-        tk = k[d]; mono = k[:d] + (0,)
-        out.setdefault(tk, {})[mono] = out.get(tk, {}).get(mono, 0) + v
-    return out
+    return add(mul(E(m0), E(m0)), mul(E(m0 - 1), E(m0 + 1)), -1)

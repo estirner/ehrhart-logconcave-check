@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Large-s behaviour of E_{C(sB+J)}(k) for 0/1 patterns B (n rows, D = d+1 columns, no zero row).
+"""Large-s behaviour of E_{C(sB+J)}(k) for 0/1 patterns B (n rows, D = r+1 columns, no zero row; dim C(B) = n + r).
 Row i contributes the factor 1 + k + s*(sum_j B_ij b_j). Hence deg_s E(k) = f(k) := max over compositions b of k
 of #rows hit by supp(b), and the leading coefficient is L(k) = sum over b attaining f(k) of
 prod_{hit rows} (sum_j B_ij b_j) * (1+k)^(#unhit rows). C(sB+J) fails log-concavity at m for all large s if
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     fails, ties, FL = analyse(ferroni, 4)
     print(f"Ferroni's pattern B_(1,1) (dimension 9): f = {[x for x, _ in FL]}, asymptotic failure at m = {fails}")
     found = {}; nties = 0; count = 0
-    for D in range(2, maxdim + 2):
+    for D in range(1, maxdim + 2):
         rowtypes = [r for r in itertools.product((0, 1), repeat=D) if any(r)]
         for n in range(1, maxdim - D + 2):
             for rows in itertools.combinations_with_replacement(rowtypes, n):
@@ -46,8 +46,8 @@ if __name__ == "__main__":
                     print(f"second-order tie (undecided): rows {rows} at m = {ties}")
                 if fails:
                     found.setdefault(n + D - 1, []).append((rows, fails))
-    print(f"0/1 patterns (up to row order) with n + d <= {maxdim}: {count}")
+    print(f"0/1 patterns B (up to row order) with dim C(B) = n + r <= {maxdim}: {count}")
     print(f"patterns with an undecided second-order tie: {nties}")
-    print(f"patterns where C(sB+J) fails log-concavity for all large s: {sum(len(v) for v in found.values())}")
+    print(f"patterns where C(sB+J) fails log-concavity at some m <= r+1 for all large s: {sum(len(v) for v in found.values())}")
     for dim in sorted(found):
         print(f"  dimension {dim}: {len(found[dim])}, e.g. {found[dim][0]}")

@@ -4,14 +4,13 @@ log-concave sequence of Ehrhart evaluations E(0), E(1), E(2), ... -- disproved b
 
 1. Ferroni's counterexamples P_s: the printed values for s = 1000, and the exact range of s where they fail.
 2. The integer decomposition property of every Cayley sum of prisms C(A), by an explicit decomposition (run on cases).
-3. New: the conjecture holds in dimension <= 4 (exact certificates in cert_d3.json, cert_d4.json); in dimension 3,
-   log-concavity is equivalent to E(2) <= E(1)^2. Tested on all C(A) of dimension 3, 4 with entries <= 2.
-4. New: the classical h*-inequalities cannot decide dimension 5 (an explicit h*-vector)."""
-import json, os, sys
+3. In dimension <= 4, a lattice polytope has a log-concave Ehrhart series iff E(2) <= E(1)^2; IDP implies this.
+4. Dimension 5: the necessary conditions for IDP used here do not exclude a failure (an explicit h*-vector)."""
+import os, sys
 from fractions import Fraction as Fr
 from math import comb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from polyl import add, mul, scal, const, var, gap_coeffs
+from polyl import add, mul, scal, const, var, gap_poly
 from prisms import ehrhart, ferroni_P, lattice_points, decompose
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +32,7 @@ def F(s):
     e = [ehrhart(A, k) for k in range(4)]
     return e[1] * e[3] - e[2] ** 2
 
-# F is a polynomial in s of degree <= 12 (E(k) has degree <= 2k in s); interpolate exactly on s = 0..12
+# E(k) is a sum of products of six factors, each linear in s, so deg_s E(k) <= 6 and deg_s F <= 12: interpolate on s = 0..12
 xs = list(range(13)); ys = [F(s) for s in xs]
 coef = [Fr(0)] * 13                       # Newton form -> monomial coefficients
 dd = [Fr(y) for y in ys]
@@ -81,53 +80,50 @@ for A, ks in cases:
 say("(The splitting is the proof in README.md; here it is run on these cases.)")
 
 # ---------------------------------------------------------------- 3. dimension <= 4
-say("\n## 3. Dimension <= 4: g(m) = E(m)^2 - E(m-1)E(m+1) >= 0 for all m >= 1\n")
-def check_cert(d, fname, names):
-    nv = d + 1
-    V = lambda i: var(nv, i)
-    one = const(nv, 1)
-    a, b = V(0), V(1)
-    sl = {'1': one, 'a': a, 'b': b}
-    if d == 3:
-        c = V(2); sl.update({'c': c, 'a-c': add(a, c, -1)})
-    else:
-        c, e = V(2), V(3); sl.update({'c': c, 'e': e, 'a-e': add(a, e, -1), 'b-c': add(b, c, -1)})
-    q = add(scal(add(mul(a, a), a), Fr(1, 2)), b, -1)
-    cert = json.load(open(os.path.join(here, fname)))
-    gc = gap_coeffs(d)
-    assert sorted(int(k) for k in cert) == sorted(gc)
-    for k, terms in cert.items():
-        tot = {}
-        for name, lam in terms.items():
-            lam = Fr(lam)
-            assert lam > 0
-            term = q if name == 'q' else mul(sl[name.split('*')[0]], sl[name.split('*')[1]])
-            tot = add(tot, scal(term, lam))
-        assert tot == gc[int(k)], (d, k)
-    return len(cert)
-n3 = check_cert(3, "cert_d3.json", None)
-n4 = check_cert(4, "cert_d4.json", None)
-say(f"d = 3, h* = (1, a, b, c): each of the {n3} coefficients of g(1+t) in t is an exact nonnegative combination of")
-say("  products of a, b, c, a-c and q = C(a+1,2) - b (cert_d3.json).")
-say(f"d = 4, h* = (1, a, b, c, e): each of the {n4} coefficients of g(1+t) is an exact nonnegative combination of")
-say("  products of a, b, c, e, a-e, b-c and q = C(a+1,2) - b (cert_d4.json).")
-say("Hence g(1+t) >= 0 for every real t >= 0 whenever these quantities are >= 0, i.e. E is log-concave.")
-
-# d = 3: only the t^0 coefficient needs C(a+1,2) - b >= 0, and that coefficient is E(1)^2 - E(2) itself
-c3 = json.load(open(os.path.join(here, "cert_d3.json")))
-assert all('q' not in c3[k] for k in c3 if k != "0")
-nv = 4; a3, b3 = var(nv, 0), var(nv, 1)
-E1 = add(const(nv, 4), a3); E2 = add(add(const(nv, 10), scal(a3, 4)), b3)       # E(1) = 4 + a, E(2) = 10 + 4a + b
-assert gap_coeffs(3)[0] == add(mul(E1, E1), E2, -1)
-say("For d = 3 the certificates of t^1..t^4 do not use C(a+1,2) - b, and the t^0 coefficient is E(1)^2 - E(2).")
-say("So a lattice 3-polytope has a log-concave Ehrhart series if and only if E(2) <= E(1)^2.")
+say("\n## 3. Dimension <= 4: log-concave if and only if E(2) <= E(1)^2\n")
+say("Write g(m) = E(m)^2 - E(m-1)E(m+1) and E(m) = sum_i h*_i C(m+d-i, d). Inequalities valid for every lattice")
+say("d-polytope: h*_i >= 0; h*_d <= h*_1; for d = 4 also h*_3 <= h*_2 (Ferroni-Higashitani Thm 2.3, i = 2).")
+one = lambda nv: const(nv, 1)
+checks = []
+# d = 1: h* = (1, a)                                  variables a, t
+nv = 2; a = var(nv, 0)
+checks.append((1, "h* = (1, a)", gap_poly([one(nv), a], nv, 1, 2)))
+# d = 2: h* = (1, b + u, b)                           variables u, b, t   (h*_2 <= h*_1)
+nv = 3; u, b = var(nv, 0), var(nv, 1)
+checks.append((2, "h* = (1, b+u, b)", gap_poly([one(nv), add(b, u), b], nv, 2, 2)))
+# d = 3: h* = (1, c + u, b, c)                        variables u, b, c, t (h*_3 <= h*_1)
+nv = 4; u, b, c = var(nv, 0), var(nv, 1), var(nv, 2)
+checks.append((3, "h* = (1, c+u, b, c)", gap_poly([one(nv), add(c, u), b, c], nv, 3, 2)))
+# d = 4: h* = (1, e + u, c + v, c, e)                 variables u, v, c, e, t (h*_4 <= h*_1, h*_3 <= h*_2)
+nv = 5; u, v, c, e = var(nv, 0), var(nv, 1), var(nv, 2), var(nv, 3)
+checks.append((4, "h* = (1, e+u, c+v, c, e)", gap_poly([one(nv), add(e, u), add(c, v), c, e], nv, 4, 2)))
+for d, form, g in checks:
+    assert g and min(g.values()) > 0
+    const_term = g.get((0,) * len(next(iter(g))), 0)
+    assert const_term > 0
+    say(f"d = {d}, {form} with all variables >= 0: g(2 + t) expands into {len(g)} monomials in these variables and t,")
+    say(f"  every coefficient positive (constant term {const_term}).")
+say("So g(m) > 0 for every integer m >= 2 and every lattice polytope of dimension 1 <= d <= 4. As E(0) = 1,")
+say("g(1) = E(1)^2 - E(2). Hence, in dimension <= 4 (d = 0 is trivial): E is log-concave <=> E(2) <= E(1)^2.")
+say("IDP implies E(2) <= C(E(1)+1, 2) <= E(1)^2, so the conjecture holds in dimension <= 4.")
+# d = 2: g(1 + t) is positive too, so every lattice polygon has a log-concave Ehrhart series (FH Thm 5.9)
+nv = 3; u, b = var(nv, 0), var(nv, 1)
+g = gap_poly([one(nv), add(b, u), b], nv, 2, 1)
+assert min(g.values()) > 0
+say("d = 2: g(1 + t) also has only positive coefficients, so every lattice polygon is log-concave (FH Thm 5.9).")
 # consistency with Ferroni-Higashitani Thm 5.8: a non-IDP 3-polytope with E(1) = 5, E(2) = 26 (values as printed there)
-a58, b58 = 5 - 4, 26 - 4 * 5 + 6                                                # h*_1 = E(1) - 4, h*_2 = E(2) - 4E(1) + 6
-assert (a58, b58) == (1, 12) and comb(a58 + 1, 2) - b58 == -11 and 5 ** 2 - 26 == -1
-say("Consistency: the 3-polytope of Ferroni-Higashitani Thm 5.8 (E(1) = 5, E(2) = 26) has h*_1 = 1, h*_2 = 12, so")
-say("  C(a+1,2) - b = -11 < 0 and E(1)^2 - E(2) = -1 < 0: it violates the hypothesis, as it must.")
+assert 5 ** 2 - 26 == -1
+say("Consistency: the 3-polytope of FH Thm 5.8, whose series is not log-concave, has E(1) = 5, E(2) = 26 as printed")
+say("  there, so E(1)^2 - E(2) = -1 < 0.")
+# sharpness in dimension: FH Thm 5.5, a 5-polytope with h* = (1, 6, 6, 113) (as printed there)
+h55 = [1, 6, 6, 113, 0, 0]
+E55 = [sum(hi * comb(m + 5 - i, 5) for i, hi in enumerate(h55)) for m in range(4)]
+assert E55 == [1, 12, 63, 331] and E55[2] <= E55[1] ** 2 and E55[2] ** 2 < E55[1] * E55[3]
+say("Sharpness: the 5-polytope of FH Thm 5.5 has h* = (1, 6, 6, 113), so E(1), E(2), E(3) = 12, 63, 331 (as printed")
+say("  there): E(2) <= E(1)^2 but E(2)^2 < E(1)E(3). So the criterion fails in dimension 5 (that polytope is not IDP:")
+say("  6 = C(4,2) gives Macaulay bound C(5,3) = 10 < 113 for h*_3).")
 
-# test the theorem's inputs on actual polytopes: all C(A) of dimension 3 and 4 with entries in {0, 1, 2}
+# test the inputs on actual polytopes: all C(A) of dimension 3 and 4 with entries in {0, 1, 2}
 import itertools
 def hstar(Ev, D):
     return [sum((-1) ** j * comb(D + 1, j) * Ev[i - j] for j in range(i + 1)) for i in range(D + 1)]
@@ -141,14 +137,14 @@ for D in (3, 4):
             Ev = [ehrhart(A, k) for k in range(D + 4)]
             h = hstar(Ev, D)
             assert all(sum(hi * comb(k + D - i, D) for i, hi in enumerate(h)) == Ev[k] for k in range(D + 4))
-            assert all(x >= 0 for x in h) and h[D] <= h[1] and h[2] <= comb(h[1] + 1, 2)
+            assert all(x >= 0 for x in h) and h[D] <= h[1] and Ev[2] <= Ev[1] ** 2
             if D == 4:
                 assert h[3] <= h[2]
             EE = [sum(hi * comb(k + D - i, D) for i, hi in enumerate(h)) for k in range(62)]
             assert all(EE[m] ** 2 >= EE[m - 1] * EE[m + 1] for m in range(1, 61))
             tested += 1
-say(f"Test on {tested} actual IDP polytopes (every C(A) of dimension 3 or 4 with entries in {{0,1,2}}): h* recovered")
-say("  from E(0..d+3) fits all of them, satisfies h*_d <= h*_1, h*_3 <= h*_2 (d = 4) and h*_2 <= C(h*_1+1, 2), and")
+say(f"Test on actual IDP polytopes: for all {tested} matrices A of dimension n + r in {{3, 4}} with entries in {{0,1,2}},")
+say("  the h* recovered from E(0..d+3) fits, satisfies h*_d <= h*_1, h*_3 <= h*_2 (d = 4), E(2) <= E(1)^2, and")
 say("  E(m)^2 >= E(m-1)E(m+1) for 1 <= m <= 60.")
 
 # ---------------------------------------------------------------- 4. dimension 5: the inequalities do not suffice
@@ -173,13 +169,13 @@ assert all(sum(h[2:i + 1]) >= sum(h[d - i + 1:d]) for i in range(2, d // 2 + 1))
 assert all(sum(h[0:i + 1]) <= sum(h[s - i:s + 1]) for i in range(0, s // 2 + 1))      # Stanley
 assert all(h[0] + h[1] <= sum(h[max(i - (d - s), 0):i + 1]) for i in range(1, d))     # Stapledon (s <= d-1)
 assert all(h[i] >= h[i + 1] for i in range((d + 1) // 2, d))                # second half decreasing
-assert all(Ev(i) * Ev(j) >= Ev(i + j) for i in range(1, 15) for j in range(1, 15))
+assert all(Ev(i) * Ev(j) >= Ev(i + j) for i in range(1, 15) for j in range(1, 15))           # checked for i, j <= 14
 assert all(Ev(k) <= comb(Ev(1) + k - 1, k) for k in range(1, 15))           # k-fold sums of lattice points
 assert Ev(2) ** 2 < Ev(1) * Ev(3)
 say(f"h* = {tuple(h)}, d = 5: E(1), E(2), E(3) = {Ev(1)}, {Ev(2)}, {Ev(3)}; E(2)^2 < E(1)E(3).")
-say("It is an O-sequence and satisfies h1 >= h5, the inequalities of Theorem 2.3 of arXiv:2307.10852 (the s = d family")
-say("is vacuous, as s = 3), a decreasing")
-say("second half, E(i)E(j) >= E(i+j) and E(k) <= C(E(1)+k-1, k). Whether an IDP polytope has this h*-vector is unknown;")
-say("the point is only that these inequalities cannot extend section 3 to dimension 5.")
+say("It is an O-sequence (Macaulay, necessary for IDP), and satisfies h1 >= h5, the inequalities of Theorem 2.3 of")
+say("arXiv:2307.10852 (the s = d family is vacuous, as s = 3), a decreasing second half, E(i)E(j) >= E(i+j) for")
+say("i, j <= 14, and E(k) <= C(E(1)+k-1, k) for k <= 14. Whether an IDP polytope has this h*-vector is unknown; the")
+say("point is only that these conditions cannot decide the conjecture in dimension 5.")
 say("\nAll checks passed.")
 print("\n".join(out))
