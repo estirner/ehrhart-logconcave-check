@@ -1,0 +1,25 @@
+name: check
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  stdlib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I check.py > out.md
+      - run: diff -u results.md out.md
+      - run: python -I patterns.py > out2.md
+      - run: diff -u results-patterns.md out2.md
+  crosscheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy==2.5.5 scipy==1.18.1
+      - run: python -I crosscheck.py > out.md
+      - run: diff -u results-crosscheck.md out.md
